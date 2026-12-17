@@ -320,6 +320,8 @@ private:
     // render scratch
     float stemL_[4][lab::kBlock];
     float stemR_[4][lab::kBlock];
+    lab::kit::ParamId revSizeId_ = -1, revDampId_ = -1, revMixId_ = -1;
+
 };
 
 }  // namespace dm
