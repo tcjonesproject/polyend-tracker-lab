@@ -40,8 +40,7 @@ const ParamInfo kParams[P_COUNT] = {
     {"DURMOD", 0, 100, 0, nullptr},    {"SHAPE", 0, 2, 0, kShapeNames},   {"LEVEL", 0, 100, 70, nullptr},
     {"VEL", 0, 100, 0, nullptr},       {"PANMODE", 0, 4, 0, kPanNames},   {"PAN", -100, 100, 0, nullptr},
     {"STEM", 0, 3, 0, kStemNames},     {"MIDI", 0, 1, 1, kOffOn},         {"MUTE", 0, 1, 0, kOffOn},
-    {"SOLO", 0, 1, 0, kOffOn},
-};
+    {"SOLO", 0, 1, 0, kOffOn}, {"REVERB", 0, 100, 0, nullptr},};
 
 const char* const kThrowNames[kThrows] = {"CUT", "FREEZE", "STUTTER", "DENSE", "THIN", "REVERSE", "INVERT", "OCT+"};
 const char* const kQuantNames[Q_COUNT] = {"NOW", "BEAT", "BAR", "2 BARS", "4 BARS"};
@@ -173,6 +172,13 @@ bool Engine::init(lab::Arena& a) {
         slot[i].aux = static_cast<uint8_t*>(a.alloc(kMaxValues, 32));
         if (!slot[i].v || !slot[i].aux) return false;
     }
+      rev_ = a.make<ot::audio::Reverb>();
+    int16_t* revMem = static_cast<int16_t*>(a.alloc(ot::audio::Reverb::kMemorySamples * sizeof(int16_t), 32));
+    if (!rev_ || !revMem) return false;
+    rev_->init(revMem);
+    rev_->setAmount(1.0f);
+    rev_->setInputGain(1.0f);
+
     for (int s = 0; s < kStreams; ++s)
         for (int v = 0; v < kVoices; ++v) v_[s][v].left = -1;
     defaults();
@@ -214,6 +220,10 @@ void Engine::defaults() {
     startSec = 0;
     songMode = 0;
     quant = Q_BAR;
+    revSize = 75;
+    revDamp = 45;
+    revMix = 50;
+
     for (int i = 0; i < kSlots; ++i) scrub[i] = 0.0f;
     stutterDiv = 3;
     freezeWin = 4;
@@ -473,6 +483,7 @@ void Engine::fire(int s, int at, float velScale) {
 
 // Render stream s's voices for samples [a, b) of the block into its stem buffers.
 OT_FASTRUN_FN void Engine::renderVoices(int s, int a, int b) {
+        const float revSend = float(st[s].p[P_REV]) * 0.01f;
     for (int vi = 0; vi < kVoices; ++vi) {
         Voice& v = v_[s][vi];
         if (v.left <= 0) continue;
@@ -502,6 +513,9 @@ OT_FASTRUN_FN void Engine::renderVoices(int s, int a, int b) {
             const float gl = v.gl, gr = v.gr;
             float* l = L + i;
             float* r = R + i;
+            float* rL = revSendL_ + i;
+            float* rR = revSendR_ + i;
+
             switch (v.type) {
                 case S_SINE: {
                     uint32_t ph = v.ph;
@@ -512,6 +526,9 @@ OT_FASTRUN_FN void Engine::renderVoices(int s, int a, int b) {
                         e = e * ke + de;
                         l[j] += x * gl;
                         r[j] += x * gr;
+                        rL[j] += x * gl * revSend;
+                        rR[j] += x * gr * revSend;
+
                     }
                     v.ph = ph;
                     break;
@@ -523,6 +540,10 @@ OT_FASTRUN_FN void Engine::renderVoices(int s, int a, int b) {
                         e = e * ke + de;
                         l[j] += x * gl;
                         r[j] += x * gr;
+                        rL[j] += x * gl * revSend;
+                        rR[j] += x * gr * revSend;
+
+
                     }
                     break;
                 }
@@ -537,6 +558,9 @@ OT_FASTRUN_FN void Engine::renderVoices(int s, int a, int b) {
                         e = e * ke + de;
                         l[j] += x * gl;
                         r[j] += x * gr;
+                        rL[j] += x * gl * revSend;
+                        rR[j] += x * gr * revSend;
+
                     }
                     rng_ = rs;
                     v.lp = lp;
@@ -545,6 +569,9 @@ OT_FASTRUN_FN void Engine::renderVoices(int s, int a, int b) {
                 default: {   // single-sample impulse
                     l[0] += v.sign * gl;
                     r[0] += v.sign * gr;
+                    rL[0] += v.sign * gl * revSend;
+                    rR[0] += v.sign * gr * revSend;
+
                     break;
                 }
             }
@@ -601,6 +628,9 @@ OT_FASTRUN_FN void Engine::render(const lab::Transport& t, float* l, float* r, f
         std::memset(stemL[i], 0, sizeof(float) * lab::kBlock);
         std::memset(stemR[i], 0, sizeof(float) * lab::kBlock);
     }
+    std::memset(revSendL_, 0, sizeof(revSendL_));
+    std::memset(revSendR_, 0, sizeof(revSendR_));
+
     bpm_ = t.bpm > 1.0f ? t.bpm : 120.0f;
     const bool playing = t.playing && !wantStop;
     if (playing && !wasPlaying_) startPlay();
@@ -758,6 +788,29 @@ OT_FASTRUN_FN void Engine::render(const lab::Transport& t, float* l, float* r, f
             l[j] += stemL[i][j];
             r[j] += stemR[i][j];
         }
+           if (rev_) {
+        if (revSize != lastRevSize_) {
+            rev_->setSize(float(revSize) * 0.01f);
+            lastRevSize_ = revSize;
+        }
+        if (revDamp != lastRevDamp_) {
+            rev_->setDamping(float(revDamp) * 0.01f);
+            lastRevDamp_ = revDamp;
+        }
+        float monoIn[lab::kBlock];
+        for (uint32_t j = 0; j < lab::kBlock; ++j)
+            monoIn[j] = (revSendL_[j] + revSendR_[j]) * 0.5f;
+        float revOutL[lab::kBlock], revOutR[lab::kBlock];
+        if (rev_->process(monoIn, revOutL, revOutR)) {
+            const float wet = float(revMix) * 0.01f;
+            for (uint32_t j = 0; j < lab::kBlock; ++j) {
+                l[j] += revOutL[j] * wet;
+                r[j] += revOutR[j] * wet;
+            }
+        }
+    }
+
+
     // mod sources
     const float dTarget = evBlock_ >= 8 ? 1.0f : float(evBlock_) * 0.125f;
     srcDens += (dTarget - srcDens) * 0.02f;
