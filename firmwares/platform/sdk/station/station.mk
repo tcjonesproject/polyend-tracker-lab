@@ -19,7 +19,7 @@ lc       = $(shell echo $(1) | tr A-Z a-z)
 APP     := $(call lc,$(NAME))
 FWDIR   := $(abspath $(FW))
 WS_SRCS := $(shell find $(FWDIR)/src/ws -name '*.cpp' | sort)
-CORE    := $(ROOT)/src/core/fmath.cpp $(ROOT)/src/core/formats/wav.cpp $(ROOT)/src/core/formats/format_common.cpp \
+CORE     := $(ROOT)/src/core/fmath.cpp $(ROOT)/src/core/audio/effects.cpp $(ROOT)/src/core/formats/wav.cpp $(ROOT)/src/core/formats/format_common.cpp \
            $(addprefix $(ROOT)/src/,$(EXTRA)) $(wildcard $(addprefix $(FWDIR)/src/,$(FW_EXTRA)))
 LAB     := $(ROOT)/src/lab/canvas.cpp $(ROOT)/src/lab/shell.cpp
 GLUE    := $(ROOT)/sdk/station/station_glue.cpp
