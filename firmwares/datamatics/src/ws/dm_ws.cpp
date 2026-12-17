@@ -30,7 +30,7 @@ const char* const kSetOffOn[] = {"Off", "On"};
 // STREAM page rows: every parameter of one stream, data first.
 const uint8_t kStreamOrder[] = {P_SLOT,  P_UNIT, P_ORDER,  P_START,  P_LEN,   P_STRIDE, P_THR,     P_SYNC,
                                 P_RATE_MS, P_RATE_DIV, P_SOUND, P_LO, P_HI, P_SCALE, P_DUR,   P_DURMOD,
-                                P_SHAPE, P_VEL, P_LEVEL, P_PANMODE, P_PAN, P_STEM, P_MIDI, P_MUTE, P_SOLO};
+                                P_SHAPE, P_VEL, P_LEVEL, P_PANMODE, P_PAN, P_REV, P_STEM, P_MIDI, P_MUTE, P_SOLO};
 constexpr int kStreamRows = int(sizeof kStreamOrder);
 
 int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -189,11 +189,18 @@ void Datamatics::registerParams() {
         pid_[s][P_PANMODE] = P.add(K(s, "panmode"), nm(s, "Pan mode"), &eng_.st[s].p[P_PANMODE])
                                  .names(paramInfo(P_PANMODE).names, enumCount(P_PANMODE))
                                  .pad(24 + s);
+        pid_[s][P_REV] = P.add(K(s, "rev"), nm(s, "Reverb"), &eng_.st[s].p[P_REV]).range(0, 100).unit("%");
+
     }
     for (int s = 0; s < kStreams; ++s) {
         P.setGroup(kGrp[s]);
         pid_[s][P_STEM] = P.add(K(s, "stem"), nm(s, "Stem"), &eng_.st[s].p[P_STEM]).names(paramInfo(P_STEM).names, 4).noMod();
     }
+    P.setGroup("REVERB", Rgb(0xFF2A00));
+    revSizeId_ = P.add("rev.size", "Rev Size", &eng_.revSize).range(0, 100).unit("%").pad(8);
+    revDampId_ = P.add("rev.damp", "Rev Damp", &eng_.revDamp).range(0, 100).unit("%").pad(9);
+    revMixId_  = P.add("rev.mix",  "Rev Mix",  &eng_.revMix).range(0, 100).unit("%").pad(10);
+
     // SONG
     P.setPage(PG_SONG);
     P.setGroup("SONG", Rgb(0xB0B0B0));
@@ -249,6 +256,10 @@ void Datamatics::registerParams() {
             if (pid_[s][p] != kit::kNoParam && p != P_STEM && sceneN_ < kSceneMax) sceneIds_[sceneN_++] = pid_[s][p];
     for (int i = 0; i < kSlots; ++i)
         if (sceneN_ < kSceneMax) sceneIds_[sceneN_++] = scrubId_[i];
+        if (sceneN_ < kSceneMax) sceneIds_[sceneN_++] = revSizeId_;
+        if (sceneN_ < kSceneMax) sceneIds_[sceneN_++] = revDampId_;
+        if (sceneN_ < kSceneMax) sceneIds_[sceneN_++] = revMixId_;
+
 }
 
 void Datamatics::pushRegistry() {
@@ -1084,7 +1095,7 @@ void Datamatics::songEvent(const Event& e) {
 }
 
 void Datamatics::mixerEvent(const Event& e) {
-    static const uint8_t fields[] = {P_LEVEL, P_PAN, P_PANMODE, P_STEM, P_MIDI};
+    static const uint8_t fields[] = {P_LEVEL, P_PAN, P_PANMODE, P_REV, P_STEM, P_MIDI};
     constexpr int nf = int(sizeof fields);
     if (e.type == Event::kPress) {
         switch (e.id) {
