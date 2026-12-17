@@ -44,7 +44,7 @@ void Datamatics::fillWindow() {
         for (int i = 0; i < 1024; ++i) win_[i] = uint8_t((i * 37) ^ (i >> 3));
         return;
     }
-    uint32_t idx = eng_.st[s].lastIdx;
+    uint32_t idx = ctx_->playing() ? readIndex(eng_.st[s], sl, eng_.st[s].k, eng_.scanOffset(s)) : eng_.st[s].lastIdx;
     if (eng_.st[s].p[P_UNIT] == U_BIT) idx >>= 3;
     const uint32_t start = uint32_t((uint64_t(idx % n) + uint64_t(n) * 4u - 512u) % n);
     for (int i = 0; i < 1024; ++i) win_[i] = sl.v[(start + uint32_t(i)) % n];
@@ -259,7 +259,7 @@ void Datamatics::visGrid(Canvas& g) {
     const int si = eng_.st[(follow_ - 1) & 7].p[P_SLOT] & 3;
     g.color(gInv ? kBlack : scale(slotColor(si), 0.55f + 0.45f * level_));
     g.beginStrip();
-    for (int i = 512 - 320; i <= 512; ++i) g.vtx(px(i), py(i));
+    for (int i = 512 - 128; i <= 512; i += 2) g.vtx(px(i), py(i));
     g.endBatch();
     g.color(kRed);
     g.lineWidth(2.0f);
@@ -271,14 +271,17 @@ void Datamatics::visGrid(Canvas& g) {
     g.fill(ax, int(hy), aw, 1);
     g.fill(int(hx), ay, 1, ah);
     g.frame(int(hx) - 5, int(hy) - 5, 11, 11);
+    const int bx = int(hx) + 8 > 640 ? int(hx) - 158 : int(hx) + 8;
+    const int by = int(hy) + 6 > 430 ? int(hy) - 30 : int(hy) + 6;
     g.color(gInv ? kWhite : kBlack);
-    g.fill(int(hx) + 8, int(hy) + 6, 150, 24);
+    g.fill(bx, by, 150, 24);
     g.color(ink(kWhite));
     const int s = (follow_ - 1) & 7;
-    std::snprintf(buf, sizeof buf, "OFFSET 0x%06lX", static_cast<unsigned long>(eng_.st[s].lastIdx));
-    g.text(int(hx) + 10, int(hy) + 7, kMonoS, buf);
+    const uint32_t curIdx = ctx_->playing() ? readIndex(eng_.st[s], eng_.slot[eng_.st[s].p[P_SLOT] & 3], eng_.st[s].k, eng_.scanOffset(s)) : eng_.st[s].lastIdx;
+    std::snprintf(buf, sizeof buf, "OFFSET 0x%06lX", static_cast<unsigned long>(curIdx));
+    g.text(bx + 2, by + 1, kMonoS, buf);
     std::snprintf(buf, sizeof buf, "VALUE %3u NEXT %3u", unsigned(win_[512]), unsigned(win_[513]));
-    g.text(int(hx) + 10, int(hy) + 19, kMonoS, buf);
+    g.text(bx + 2, by + 13, kMonoS, buf);
 }
 
 void Datamatics::visSpatial(Canvas& g) {
