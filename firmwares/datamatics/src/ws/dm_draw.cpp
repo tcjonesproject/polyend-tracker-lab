@@ -1041,8 +1041,8 @@ void Datamatics::drawSong(Canvas& g) {
 void Datamatics::drawMixer(Canvas& g) {
     char buf[32];
     kit::Registry& P = ctx_->params();
-    static const char* const kFieldNames[5] = {"LEVEL", "PAN", "PANMODE", "STEM", "MIDI"};
-    static const uint8_t kFields[5] = {P_LEVEL, P_PAN, P_PANMODE, P_STEM, P_MIDI};
+    static const char* const kFieldNames[6] = {"LEVEL", "PAN", "PANMODE", "REVERB", "STEM", "MIDI"};
+    static const uint8_t kFields[6] = {P_LEVEL, P_PAN, P_PANMODE, P_REV, P_STEM, P_MIDI};
     for (int s = 0; s < kStreams; ++s) {
         const int x = 14 + s * 98, w = 86;
         const int* p = eng_.st[s].p;
@@ -1079,8 +1079,8 @@ void Datamatics::drawMixer(Canvas& g) {
         g.vline(x + w / 2, py - 3, 7);
         g.color(kWhite);
         g.fill(x + w / 2 + p[P_PAN] * (w / 2 - 6) / 100 - 2, py - 4, 4, 9);
-        for (int f = 1; f < 5; ++f) {
-            const int y = fy + fh + 28 + (f - 1) * 22;
+        for (int f = 1; f < 6; ++f) {
+            const int y = fy + fh + 28 + (f - 1) * 18;
             const bool fs = on && f == mixField_;
             if (fs) {
                 g.color(kWhite);
@@ -1092,7 +1092,7 @@ void Datamatics::drawMixer(Canvas& g) {
         }
         if (p[P_MUTE] || p[P_SOLO]) {
             g.color(p[P_MUTE] ? kRed : kWhite);
-            g.text(x + 4, fy + fh + 28 + 4 * 22, kMono, p[P_MUTE] ? "MUTED" : "SOLO");
+            g.text(x + 4, fy + fh + 28 + 5 * 18, kMono, p[P_MUTE] ? "MUTED" : "SOLO");
         }
         std::snprintf(buf, sizeof buf, "%d", lvl);
         g.color(on && mixField_ == 0 ? kRed : kGrey);
