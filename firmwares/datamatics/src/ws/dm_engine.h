@@ -7,6 +7,7 @@
 
 #include <cstdint>
 
+#include "audio/effects.h"
 #include "lab/lab.h"
 #include "ws/dm_data.h"
 
@@ -21,7 +22,7 @@ constexpr int kVoices = 4;   // per stream
 enum Param : uint8_t {
     P_SLOT, P_UNIT, P_ORDER, P_START, P_LEN, P_STRIDE, P_SYNC, P_RATE_MS, P_RATE_DIV, P_SOUND, P_THR,
     P_LO, P_HI, P_SCALE, P_DUR, P_DURMOD, P_SHAPE, P_LEVEL, P_VEL, P_PANMODE, P_PAN, P_STEM, P_MIDI,
-    P_MUTE, P_SOLO, P_COUNT
+    P_MUTE, P_SOLO, P_REV, P_COUNT
 };
 enum Unit : uint8_t { U_BYTE, U_BIT };
 enum Order : uint8_t { O_FWD, O_REV, O_PING, O_COL, O_HOP, O_COUNT };
@@ -121,6 +122,11 @@ public:
     int quant = Q_BAR;      // launch quantise (sections; the UI uses it for scenes)
     int songMode = 0;       // 0 LIVE: a section repeats until another is launched, 1 CHAIN: in order
 
+    // global reverb (0..100 %)
+    int revSize = 75;
+    int revDamp = 45;
+    int revMix = 50;
+
     // performance (main writes; registry-bound ints are written before render)
     volatile uint32_t throws = 0;     // TH_* bits held now
     volatile uint32_t fillMask = 0;   // streams forced to play every unit
@@ -210,6 +216,10 @@ private:
     float* bufL_ = nullptr;   // per-stem scratch pointers (set per block)
     float (*stL_)[lab::kBlock] = nullptr;
     float (*stR_)[lab::kBlock] = nullptr;
+    ot::audio::Reverb* rev_ = nullptr;
+    float revSendL_[lab::kBlock] = {};
+    float revSendR_[lab::kBlock] = {};
+    int lastRevSize_ = -1, lastRevDamp_ = -1;
     uint32_t rng_ = 0x2545F491u;
 };
 
